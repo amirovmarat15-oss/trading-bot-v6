@@ -1,6 +1,7 @@
 name: Trading Bot v6.0
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: '0 1,5,9,13,17,21 * * *'
 
