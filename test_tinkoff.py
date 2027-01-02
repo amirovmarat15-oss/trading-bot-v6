@@ -27,32 +27,50 @@ def money(m):
 try:
     if not TOKEN:
         raise Exception("TINKOFF_TOKEN пуст")
-    errors = []
-    for base in [
-        "https://sandbox-invest-public-api.tbank.ru/rest",
-        "https://sandbox-invest-public-api.tinkoff.ru/rest",
-    ]:
-        host = base.split("//")[1].split("/")[0]
-        try:
-            st, txt = rest_post(base, "/tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts", {})
-            if st != 200:
-                errors.append(f"{host} GetAccounts → {st}"); continue
-            accounts = json.loads(txt).get("accounts", [])
-            if not accounts:
-                errors.append(f"{host} → 200, счетов нет"); continue
-            acc = accounts[0]["id"]
-            st2, txt2 = rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/GetSandboxPortfolio", {"accountId": acc, "currency": "RUB"})
-            if st2 != 200:
-                errors.append(f"{host} GetSandboxPortfolio → {st2}"); continue
-            p = json.loads(txt2)
-            send(f"✅ T-Инвестиции подключены!\n\n"
-                 f"💰 Свободные средства: {money(p.get('money')):.2f} ₽\n"
-                 f"📊 Позиций: {len(p.get('positions', []))}\n"
-                 f"🆔 Счёт: {acc}\n🌐 {host}")
-            break
-        except Exception as e:
-            errors.append(f"{host} → {type(e).__name__}: {str(e)[:120]}")
+    
+    base = "https://sandbox-invest-public-api.tbank.ru/rest"
+    host = "tbank.ru (песочница)"
+    
+    # 1. Проверяем наличие счетов
+    st, txt = rest_post(base, "/tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts", {})
+    accounts = json.loads(txt).get("accounts", [])
+    
+    acc_id = None
+    
+    # 2. Если счетов нет - создаем новый
+    if not accounts:
+        st_create, txt_create = rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/OpenSandboxAccount", {})
+        if st_create == 200:
+            acc_id = json.loads(txt_create).get("account", {}).get("id")
+        else:
+            raise Exception(f"Не удалось создать счет: {st_create}")
     else:
-        send("❌ Ни один хост не сработал:\n" + "\n".join(errors))
+        acc_id = accounts[0]["id"]
+        
+    if not acc_id:
+         raise Exception("ID аккаунта получен пустым")
+
+    # 3. Пополняем счет на 1 млн (если там пусто)
+    st_bal, _ = rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/GetSandboxPortfolio", {"accountId": acc_id})
+    bal_data = json.loads(st_bal) if isinstance(st_bal, str) else {}
+    
+    current_cash = money(bal_data.get("money"))
+    if current_cash < 1000:
+        rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/SandboxPayIn", 
+                  {"accountId": acc_id, "amount": {"currency": "RUB", "units": 1000000}})
+        
+    # 4. Финальная проверка портфеля
+    st_final, txt_final = rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/GetSandboxPortfolio", {"accountId": acc_id})
+    p = json.loads(txt_final)
+    
+    final_cash = money(p.get("money"))
+    positions_count = len(p.get("positions", []))
+    
+    send(f"✅ T-Инвестиции подключены!\n\n"
+         f"💰 Баланс песочницы: <b>{final_cash:.2f} ₽</b>\n"
+         f"📊 Открытых позиций: {positions_count}\n"
+         f"🆔 ID Счета: <code>{acc_id}</code>\n"
+         f"🌐 Хост: {host}")
+         
 except Exception as e:
-    send(f"❌ Исключение: {e}")
+    send(f"❌ Ошибка: {str(e)[:300]}")
