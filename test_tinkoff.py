@@ -55,4 +55,4 @@ try:
     else:
         send("❌ Ни один хост не сработал:\n" + "\n".join(errors))
 except Exception as e:
-    send(f"❌ Исключение: {
+    send(f"❌ Исключение: {e}")
