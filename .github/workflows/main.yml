@@ -24,3 +24,5 @@ jobs:
 
     - name: Run the bot
       run: python bot.py
+      env:
+          TINKOFF_TOKEN: ${{ secrets.TINKOFF_TOKEN }}
