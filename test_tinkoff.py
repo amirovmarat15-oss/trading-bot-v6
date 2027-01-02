@@ -41,7 +41,7 @@ try:
     if not accounts:
         st_create, txt_create = rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/OpenSandboxAccount", {})
         if st_create == 200:
-            acc_id = json.loads(txt_create).get("account", {}).get("id")
+            acc_id = json.loads(txt_create).get("accountId")
         else:
             raise Exception(f"Не удалось создать счет: {st_create}")
     else:
