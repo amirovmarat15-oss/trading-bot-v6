@@ -20,7 +20,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install pandas numpy requests tinkoff-invest-api
+        pip install pandas numpy requests
 
     - name: Run the bot
       run: python bot.py
