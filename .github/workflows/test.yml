@@ -11,7 +11,7 @@ jobs:
     - uses: actions/setup-python@v4
       with:
         python-version: '3.11'
-    - run: pip install git+https://github.com/Tinkoff/invest-python.git requests
+    - run: pip install requests
     - run: python test_tinkoff.py
       env:
         TINKOFF_TOKEN: ${{ secrets.TINKOFF_TOKEN }}
