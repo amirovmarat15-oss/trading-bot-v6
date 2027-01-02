@@ -12,7 +12,7 @@ def send(msg):
                   json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"}, timeout=15)
 
 def rest_post(base, method, body):
-    url = f"{base}/tinkoff/invest/openapi/{method}"
+    url = f"{base}{method}"
     h = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "Accept": "application/json"}
     try:
         r = requests.post(url, json=body, headers=h, timeout=20, verify=True)
@@ -31,23 +31,22 @@ try:
     for base in [
         "https://sandbox-invest-public-api.tbank.ru/rest",
         "https://sandbox-invest-public-api.tinkoff.ru/rest",
-        "https://invest-public-api.tinkoff.ru",
     ]:
         host = base.split("//")[1].split("/")[0]
         try:
-            st, txt = rest_post(base, "GetAccounts", {})
+            st, txt = rest_post(base, "/tinkoff.public.invest.api.contract.v1.UsersService/GetAccounts", {})
             if st != 200:
                 errors.append(f"{host} GetAccounts → {st}"); continue
-            accounts = json.loads(txt).get("payload", {}).get("accounts", [])
+            accounts = json.loads(txt).get("accounts", [])
             if not accounts:
                 errors.append(f"{host} → 200, счетов нет"); continue
             acc = accounts[0]["id"]
-            st2, txt2 = rest_post(base, "GetSandboxPortfolio", {"accountId": acc, "currency": "rub"})
+            st2, txt2 = rest_post(base, "/tinkoff.public.invest.api.contract.v1.SandboxService/GetSandboxPortfolio", {"accountId": acc, "currency": "RUB"})
             if st2 != 200:
                 errors.append(f"{host} GetSandboxPortfolio → {st2}"); continue
-            p = json.loads(txt2).get("payload", {})
+            p = json.loads(txt2)
             send(f"✅ T-Инвестиции подключены!\n\n"
-                 f"💰 Свободные средства: {money(p.get('cash')):.2f} ₽\n"
+                 f"💰 Свободные средства: {money(p.get('money')):.2f} ₽\n"
                  f"📊 Позиций: {len(p.get('positions', []))}\n"
                  f"🆔 Счёт: {acc}\n🌐 {host}")
             break
@@ -56,4 +55,4 @@ try:
     else:
         send("❌ Ни один хост не сработал:\n" + "\n".join(errors))
 except Exception as e:
-    send(f"❌ Исключение: {e}")
+    send(f"❌ Исключение: {
