@@ -2,13 +2,30 @@ import requests
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
+from trader import TinkoffSandboxTrader
 
+# --- Конфигурация ---
 TOKEN = "9262673410:AAHk_QBT4qcIhcLJ8LmHuRD_C4rTBZEN5L8"
 CHAT_ID = "-1005793007727"
 
 TICKERS = ['SBER', 'PLZL', 'VTBR', 'YDEX', 'ROSN', 
            'IMOEXF', 'GLDRUBF', 'GAZPF', 'SBERF', 'S1H7']
 FUTURES = ['IMOEXF', 'GLDRUBF', 'GAZPF', 'SBERF', 'S1H7']
+
+# Маппинг тикеров на UID инструментов Т-Инвестиций
+# ВАЖНО: Это тестовые значения. Реальные UID нужно получить через API /Instruments/InstrumentInfo
+INSTRUMENT_UID_MAP = {
+    'SBER': 'e8f8a9f8-1234-5678-9abc-def012345678',  # ЗАМЕНИТЬ НА РЕАЛЬНЫЙ UID
+    'PLZL': '...', 
+    'VTBR': '...',
+    'YDEX': '...',
+    'ROSN': '...',
+    'IMOEXF': '...',
+    'GLDRUBF': '...',
+    'GAZPF': '...',
+    'SBERF': '...',
+    'S1H7': '...'
+}
 
 def get_moex_h4_data(ticker):
     start_date = (datetime.now() - timedelta(days=240)).strftime('%Y-%m-%d')
@@ -97,6 +114,15 @@ def send_to_telegram(msg):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     requests.post(url, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"}, timeout=10)
 
+# Инициализация трейдера
+try:
+    trader = TinkoffSandboxTrader()
+    account_id = trader.ensure_account()
+    print(f"Sandbox account ready: {account_id}")
+except Exception as e:
+    print(f"Failed to init trader: {e}")
+    trader = None
+
 for ticker in TICKERS:
     df = get_moex_h4_data(ticker)
     if df is None or len(df) < 50:
@@ -107,6 +133,8 @@ for ticker in TICKERS:
     if signal:
         dir_emoji = "🟢 ЛОНГ" if signal['direction'] == 'LONG' else "🔴 ШОРТ"
         risk_note = "пунктов" if ticker in FUTURES else "руб."
+        
+        # Формируем базовое сообщение
         msg = (f"🚨 <b>СИГНАЛ v6.0</b> 🚨\n\n"
                f"📊 {ticker} (H4) | {dir_emoji}\n\n"
                f"🎯 Твх: {signal['tvx']:.2f}\n"
@@ -114,5 +142,24 @@ for ticker in TICKERS:
                f"📏 Риск: {signal['risk']:.2f} {risk_note}\n\n"
                f"💡 Цена: {signal['price']:.2f}\n"
                f"⏰ {datetime.now().strftime('%d.%m.%Y %H:%M')} МСК")
-        send_to_telegram(msg)
-        print(f"Sent signal for {ticker}")
+        
+        trade_result = ""
+        if trader and ticker in INSTRUMENT_UID_MAP:
+            uid = INSTRUMENT_UID_MAP[ticker]
+            if uid != "...":  # Проверяем, что UID заполнен
+                side = "BUY" if signal['direction'] == 'LONG' else "SELL"
+                qty = 1  # Тестируем с 1 лотом/штук
+                
+                result = trader.place_order(uid, side, qty)
+                
+                if result['success']:
+                    trade_result = f"\n✅ <b>СДЕЛКА ОТКРЫТА</b>\nОрдер ID: <code>{result['order_id']}</code>"
+                else:
+                    trade_result = f"\n❌ <b>ОШИБКА СДЕЛКИ</b>\n{result['error']}"
+            else:
+                trade_result = "\n⚠️ UID инструмента не настроен (заглушка)"
+        elif trader:
+            trade_result = f"\n⚠️ Инструмент {ticker} отсутствует в маппинге UID"
+            
+        send_to_telegram(msg + trade_result)
+        print(f"Signal processed for {ticker}: {trade_result.strip()}")
